@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const { body, validationResult } = require('express-validator');
+const rateLimit = require('express-rate-limit');
 const Player = require('./models/Player');
 const Match = require('./models/Match');
 const loginRoute = require('./routes/login');
@@ -26,6 +27,35 @@ const handleValidationErrors = (req, res) => {
     return false;
 };
 
+
+/**
+ * Rate limit for authenticated write routes (create, edit, delete).
+ * Generous enough for an admin entering a night of matches.
+ */
+const writeLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many requests. Please try again in a few minutes.' },
+});
+
+/**
+ * Builds a $set update from only the listed fields of the request body, so a
+ * client can't send MongoDB operators or overwrite server-managed fields.
+ * @param {object} source
+ * @param {string[]} fields
+ * @returns {{ $set: object }}
+ */
+const pickUpdate = (source, fields) => {
+    const update = {};
+    for (const field of fields) {
+        if (source && Object.prototype.hasOwnProperty.call(source, field)) {
+            update[field] = source[field];
+        }
+    }
+    return { $set: update };
+};
 
 const app = express();
 const port = process.env.PORT || 3000; // Use the environment variable PORT or default to 3000
@@ -76,6 +106,7 @@ app.use('/api/users',loginRoute);
 
 // Protected routes for Players
 app.post('/api/players',
+    writeLimiter,
     authMiddleware,
     [
         body('name').trim().notEmpty().withMessage('Name is required').isLength({ max: 100 }).withMessage('Name must be 100 characters or fewer'),
@@ -95,10 +126,14 @@ app.post('/api/players',
     }
 );
 
-app.put('/api/players/:id',authMiddleware,async (req,res) => {
+app.put('/api/players/:id',writeLimiter,authMiddleware,async (req,res) => {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ message: 'Invalid player id' });
+    }
     try {
-        const player = await Player.findByIdAndUpdate(id,req.body,{ new: true,runValidators: true });
+        const update = pickUpdate(req.body, ['name', 'age', 'gender']);
+        const player = await Player.findByIdAndUpdate(String(id),update,{ returnDocument: 'after',runValidators: true });
         if(!player) {
             return res.status(404).json({ message: 'Player not found' });
         }
@@ -109,7 +144,7 @@ app.put('/api/players/:id',authMiddleware,async (req,res) => {
     }
 });
 
-app.delete('/api/players/:id',authMiddleware,async (req,res) => {
+app.delete('/api/players/:id',writeLimiter,authMiddleware,async (req,res) => {
     const { id } = req.params;
     try {
         const player = await Player.findByIdAndDelete(id);
@@ -125,6 +160,7 @@ app.delete('/api/players/:id',authMiddleware,async (req,res) => {
 
 // Protected routes for Matches
 app.post('/api/matches',
+    writeLimiter,
     authMiddleware,
     [
         body('teams').isArray({ min: 2, max: 2 }).withMessage('teams must be an array of exactly 2 teams'),
@@ -148,10 +184,14 @@ app.post('/api/matches',
     }
 );
 
-app.put('/api/matches/:id',authMiddleware,async (req,res) => {
+app.put('/api/matches/:id',writeLimiter,authMiddleware,async (req,res) => {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ message: 'Invalid match id' });
+    }
     try {
-        const match = await Match.findByIdAndUpdate(id,req.body,{ new: true,runValidators: true });
+        const update = pickUpdate(req.body, ['teams', 'scores', 'date', 'location']);
+        const match = await Match.findByIdAndUpdate(String(id),update,{ returnDocument: 'after',runValidators: true });
         if(!match) {
             return res.status(404).json({ message: 'Match not found' });
         }
@@ -162,7 +202,7 @@ app.put('/api/matches/:id',authMiddleware,async (req,res) => {
     }
 });
 
-app.delete('/api/matches/:id',authMiddleware,async (req,res) => {
+app.delete('/api/matches/:id',writeLimiter,authMiddleware,async (req,res) => {
     const { id } = req.params;
     try {
         const match = await Match.findByIdAndDelete(id);

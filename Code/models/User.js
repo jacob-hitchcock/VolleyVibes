@@ -12,16 +12,13 @@ const userSchema = new mongoose.Schema({
 });
 
 // Hash the password before saving the user model
-userSchema.pre('save',async function(next) {
+// Mongoose 9 no longer passes next() to pre middleware: an async hook signals
+// success by resolving and failure by throwing.
+userSchema.pre('save',async function() {
     if(this.isModified('password') || this.isNew) {
-        try {
-            const salt = await bcrypt.genSalt(10);
-            this.password = await bcrypt.hash(this.password,salt);
-        } catch(error) {
-            next(error);
-        }
+        const salt = await bcrypt.genSalt(10);
+        this.password = await bcrypt.hash(this.password,salt);
     }
-    next();
 });
 
 // Method to compare password for login
