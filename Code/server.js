@@ -66,11 +66,17 @@ app.use(express.json());
 // Use cookie-parser middleware
 app.use(cookieParser());
 
-// CORS configuration — allowed origins are set via the ALLOWED_ORIGINS env var (comma-separated).
-// Falls back to localhost only if the env var is not set.
+// CORS configuration. The ALLOWED_ORIGINS env var (comma-separated) overrides the list;
+// without it, the production frontend domains and local dev are allowed.
+const DEFAULT_ALLOWED_ORIGINS = [
+    'https://www.jacobhitchcock.com',
+    'https://jacobhitchcock.com',
+    'https://volleyvibes.vercel.app',
+    'http://localhost:3001',
+];
 const allowedOrigins = process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',')
-    : ['http://localhost:3001'];
+    ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+    : DEFAULT_ALLOWED_ORIGINS;
 
 app.use(cors({
     origin: (origin,callback) => {
