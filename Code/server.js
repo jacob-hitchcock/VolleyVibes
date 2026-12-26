@@ -98,7 +98,7 @@ app.post('/api/players',
 app.put('/api/players/:id',authMiddleware,async (req,res) => {
     const { id } = req.params;
     try {
-        const player = await Player.findByIdAndUpdate(id,req.body,{ new: true,runValidators: true });
+        const player = await Player.findByIdAndUpdate(id,req.body,{ returnDocument: 'after',runValidators: true });
         if(!player) {
             return res.status(404).json({ message: 'Player not found' });
         }
@@ -151,7 +151,7 @@ app.post('/api/matches',
 app.put('/api/matches/:id',authMiddleware,async (req,res) => {
     const { id } = req.params;
     try {
-        const match = await Match.findByIdAndUpdate(id,req.body,{ new: true,runValidators: true });
+        const match = await Match.findByIdAndUpdate(id,req.body,{ returnDocument: 'after',runValidators: true });
         if(!match) {
             return res.status(404).json({ message: 'Match not found' });
         }
